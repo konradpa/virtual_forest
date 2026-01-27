@@ -243,6 +243,91 @@
       celestialGroup.add(moonGlow);
     }
 
+    // ---------- Fireflies (night only) 🪲✨ ----------
+    const fireflies = [];
+    const fireflyGroup = new THREE.Group();
+    scene.add(fireflyGroup);
+
+    if (timeInfo.phase === 'night' || timeInfo.phase === 'dusk') {
+      const fireflyCount = timeInfo.phase === 'night' ? 45 : 20;
+
+      for (let i = 0; i < fireflyCount; i++) {
+        // Each firefly has a core glow and outer soft glow
+        const fireflyContainer = new THREE.Group();
+
+        // Warm amber/yellow colors for that cozy feel
+        const hue = 0.12 + Math.random() * 0.06; // golden to amber range
+        const color = new THREE.Color().setHSL(hue, 0.9, 0.6);
+
+        // Inner bright core
+        const coreGeo = new THREE.SphereGeometry(0.06, 8, 8);
+        const coreMat = new THREE.MeshBasicMaterial({
+          color: 0xffffaa,
+          transparent: true,
+          opacity: 1.0
+        });
+        const core = new THREE.Mesh(coreGeo, coreMat);
+        fireflyContainer.add(core);
+
+        // Outer soft glow
+        const glowGeo = new THREE.SphereGeometry(0.18, 8, 8);
+        const glowMat = new THREE.MeshBasicMaterial({
+          color: color,
+          transparent: true,
+          opacity: 0.4
+        });
+        const glow = new THREE.Mesh(glowGeo, glowMat);
+        fireflyContainer.add(glow);
+
+        // Even softer outer halo
+        const haloGeo = new THREE.SphereGeometry(0.35, 8, 8);
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: color,
+          transparent: true,
+          opacity: 0.15
+        });
+        const halo = new THREE.Mesh(haloGeo, haloMat);
+        fireflyContainer.add(halo);
+
+        // Random starting position - cluster near ground level, spread across forest
+        const radius = 5 + Math.random() * 35;
+        const angle = Math.random() * Math.PI * 2;
+        fireflyContainer.position.set(
+          Math.cos(angle) * radius,
+          0.8 + Math.random() * 6, // low to mid height
+          Math.sin(angle) * radius
+        );
+
+        fireflyGroup.add(fireflyContainer);
+
+        // Store animation data for each firefly
+        fireflies.push({
+          mesh: fireflyContainer,
+          core: core,
+          glow: glow,
+          halo: halo,
+          coreMat: coreMat,
+          glowMat: glowMat,
+          haloMat: haloMat,
+          // Movement
+          basePos: fireflyContainer.position.clone(),
+          wanderOffset: new THREE.Vector3(
+            Math.random() * 1000,
+            Math.random() * 1000,
+            Math.random() * 1000
+          ),
+          speed: 0.3 + Math.random() * 0.4,
+          wanderRadius: 1.5 + Math.random() * 2.5,
+          // Blinking
+          blinkPhase: Math.random() * Math.PI * 2,
+          blinkSpeed: 0.5 + Math.random() * 1.5,
+          brightness: 1.0,
+          // Some fireflies do quick double-blinks
+          isDoubleBlinker: Math.random() < 0.3
+        });
+      }
+    }
+
     // ---------- Tree factory (procedural, semi-realistic-ish) ----------
     // We'll build each tree from:
     // - tapered trunk (cylinder)
@@ -377,8 +462,42 @@
       `${timeInfo.icon} ${now.toDateString()}  |  Trees: ${treeCount}  |  Day ${daysSinceStart + 1}`;
 
     // ---------- Render loop ----------
+    let time = 0;
     function animate() {
       requestAnimationFrame(animate);
+      time += 0.016; // roughly 60fps timestep
+
+      // Animate fireflies 🪲✨
+      fireflies.forEach(f => {
+        // Gentle wandering movement using sine waves
+        const t = time * f.speed;
+        f.mesh.position.x = f.basePos.x + Math.sin(t + f.wanderOffset.x) * f.wanderRadius * 0.5;
+        f.mesh.position.y = f.basePos.y + Math.sin(t * 0.7 + f.wanderOffset.y) * f.wanderRadius * 0.3;
+        f.mesh.position.z = f.basePos.z + Math.cos(t * 0.8 + f.wanderOffset.z) * f.wanderRadius * 0.5;
+
+        // Blinking effect - smooth fade in/out with occasional full brightness pulses
+        let blink = Math.sin(time * f.blinkSpeed + f.blinkPhase);
+
+        // Double-blinkers do a cute quick flash pattern
+        if (f.isDoubleBlinker) {
+          const quickPulse = Math.sin(time * f.blinkSpeed * 4 + f.blinkPhase);
+          blink = Math.max(blink, quickPulse * 0.6);
+        }
+
+        // Map blink from [-1,1] to [0.05, 1] so they never fully disappear
+        const brightness = 0.05 + (blink + 1) * 0.475;
+        f.brightness = brightness;
+
+        // Apply brightness to materials
+        f.coreMat.opacity = brightness;
+        f.glowMat.opacity = brightness * 0.4;
+        f.haloMat.opacity = brightness * 0.15;
+
+        // Scale slightly with brightness for a "breathing" effect
+        const scale = 0.8 + brightness * 0.4;
+        f.mesh.scale.setScalar(scale);
+      });
+
       controls.update();
       renderer.render(scene, camera);
     }
